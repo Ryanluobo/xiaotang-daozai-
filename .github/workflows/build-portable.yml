@@ -29,7 +29,7 @@ jobs:
       - name: 校验源码（提前发现改动错误）
         shell: pwsh
         run: |
-          cargo check --locked --bin daozai 2>&1 | Tee-Object -FilePath check.log
+          cargo check --locked --bin daozai --features sdk-js,sdk-material 2>&1 | Tee-Object -FilePath check.log
           if ($LASTEXITCODE -ne 0) {
             $summary = @(
               '## 编译失败详情',
@@ -44,7 +44,7 @@ jobs:
 
       - name: 编译 release
         shell: pwsh
-        run: cargo build --locked --release --bin daozai
+        run: cargo build --locked --release --features sdk-js,sdk-material --bin daozai --bin daozai-codex-adapter
 
       - name: 组装便携版目录
         shell: pwsh
@@ -52,6 +52,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'portable'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Copy-Item 'target\release\daozai.exe' (Join-Path $out 'daozai.exe')
+          Copy-Item 'target\release\daozai-codex-adapter.exe' $out -ErrorAction SilentlyContinue
           Copy-Item 'LICENSE' (Join-Path $out 'LICENSE.txt') -ErrorAction SilentlyContinue
           Copy-Item 'THIRD_PARTY_NOTICES.txt' $out -ErrorAction SilentlyContinue
           Copy-Item 'assets\health-reminder.wav' (Join-Path $out 'health-reminder.wav') -ErrorAction SilentlyContinue
@@ -64,7 +65,8 @@ jobs:
             '   DAOZAI_TARGET_HZ=240 ./daozai.exe',
             '3. 悬停岛体立即展开；悬浮云皮肤背景取当前歌曲封面主色且不透明。',
             '4. 专注计时结束时播放提示音（设置 → 专注与健康 → 专注 → 完成提示音）。',
-            '5. 数据目录：%APPDATA%\Daozai'
+            '5. 插件集市在 设置 → 插件 里（已开启 sdk-js 编译开关）。',
+            '6. 数据目录：%APPDATA%\Daozai'
           )
           Set-Content -Path (Join-Path $out '使用说明.txt') -Value $note -Encoding UTF8
           Write-Host "便携目录已生成：$out"
