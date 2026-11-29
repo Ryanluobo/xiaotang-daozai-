@@ -1,0 +1,66 @@
+name: 编译便携定制版
+
+# 用法：把代码推送到你的 fork 后，打开 GitHub 网页 → Actions →
+# 「编译便携定制版」→ 点最新一次运行 → 页面底部 Artifacts 下载
+# daozai-portable-custom，解压即得 daozai.exe（绿色版，免安装）。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, animation-remake]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Rust stable（MSVC 目标）
+        shell: pwsh
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+          rustup default stable-x86_64-pc-windows-msvc
+
+      - name: 校验源码（提前发现改动错误）
+        shell: pwsh
+        run: cargo check --locked --bin daozai
+
+      - name: 编译 release
+        shell: pwsh
+        run: cargo build --locked --release --bin daozai
+
+      - name: 组装便携版目录
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'portable'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item 'target\release\daozai.exe' (Join-Path $out 'daozai.exe')
+          Copy-Item 'LICENSE' (Join-Path $out 'LICENSE.txt') -ErrorAction SilentlyContinue
+          Copy-Item 'THIRD_PARTY_NOTICES.txt' $out -ErrorAction SilentlyContinue
+          Copy-Item 'assets\health-reminder.wav' (Join-Path $out 'health-reminder.wav') -ErrorAction SilentlyContinue
+          $note = @'
+岛仔定制版 · 便携版
+==========================================
+1. 双击 daozai.exe 运行，无需安装。
+2. 默认按 144Hz 交付动画帧；要匹配显示器刷新率，
+   在 Git Bash 里这样启动（示例 240Hz）：
+   DAOZAI_TARGET_HZ=240 ./daozai.exe
+3. 悬停岛体立即展开；悬浮云皮肤背景取当前歌曲封面主色且不透明。
+4. 专注计时结束时播放提示音（设置 → 专注与健康 → 专注 → 完成提示音）。
+5. 数据目录：%APPDATA%\Daozai
+'@
+          Set-Content -Path (Join-Path $out '使用说明.txt') -Value $note -Encoding UTF8
+          Write-Host "便携目录已生成：$out"
+
+      - name: 上传便携版
+        uses: actions/upload-artifact@v4
+        with:
+          name: daozai-portable-custom
+          path: ${{ runner.temp }}/portable/*
+          if-no-files-found: error
+          retention-days: 30

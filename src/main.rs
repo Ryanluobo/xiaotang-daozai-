@@ -665,7 +665,8 @@ impl eframe::App for Shell {
             self.frame_at=Instant::now();
         } else {
             // 用帧间隔限制刷新，绕过部分 Intel 驱动在垂直同步中的忙等待。
-            let delay=Duration::from_secs_f64(1.0/60.0).saturating_sub(self.frame_at.elapsed());
+            // 定制：默认按 144 Hz 交付交互帧；DAOZAI_TARGET_HZ 可覆盖为显示器实际刷新率。
+            let delay=Duration::from_secs_f64(1.0/target_hz()).saturating_sub(self.frame_at.elapsed());
             if !delay.is_zero(){std::thread::sleep(delay);}
             self.frame_at=Instant::now();
         }
@@ -1018,7 +1019,7 @@ impl eframe::App for Shell {
                     changed
                 });
                 let startup_capture=(!self.hidden && native.waiting_for_first_layered_frame())
-                    .then(||self.frame_at+Duration::from_secs_f64(1.0/60.0));
+                    .then(||self.frame_at+Duration::from_secs_f64(1.0/target_hz()));
                 // 若首张截图没产生回调，也继续尝试，直到正常交接或走轮廓回退。
                 if let Some(deadline)=startup_capture {schedule_repaint(ctx,deadline.saturating_duration_since(Instant::now()));}
                 // 动画刚停稳时也交付最后一帧，避免最终位置延迟到下一次闲置刷新。
@@ -1041,7 +1042,7 @@ impl eframe::App for Shell {
                                     daozai::layered::readback_region(surface, self.layered_capture_bounds, ctx.pixels_per_point())
                                 });
                                 egui::UserData::new(eframe::InteractiveCapture {
-                                    deadline: self.frame_at + Duration::from_secs_f64(1.0 / 60.0),
+                                    deadline: self.frame_at + Duration::from_secs_f64(1.0 / target_hz()),
                                     region,
                                 })
                             } else {Default::default()};
@@ -1220,6 +1221,19 @@ impl eframe::App for Shell {
                     self.volume_quiet=PollClock::now();
                 },
                 Cmd::Copy(text)=>{ctx.copy_text(text);self.app.say(daozai::tr!("已复制", "Copied"));},
+                Cmd::PlayFocusSound(spec)=>{
+                    #[cfg(windows)] daozai::tray::play_focus_sound(&spec);
+                },
+                Cmd::ChooseFocusSound=>{
+                    #[cfg(windows)] match daozai::system::pick_files_for(daozai::tr!("选择专注完成提示音（.wav）", "Choose focus completion sound (.wav)"),false){
+                        Ok(files)=>if let Some(path)=files.into_iter().next(){
+                            self.app.settings.focus_done_sound=path.to_string_lossy().into_owned();
+                            self.app.settings.save();
+                            self.app.say(daozai::tr!("已设置专注完成提示音", "Focus completion sound updated"));
+                        },
+                        Err(e)=>self.app.say(daozai::tr!("无法选择文件：{}", "Could not select files: {}";e.code())),
+                    }
+                },
                 Cmd::Notify(title,body,sound)=>{
                     #[cfg(windows)] {
                         if sound==app::NotificationSound::Health {daozai::tray::play_health_sound();}
@@ -1404,6 +1418,17 @@ mod quota_sig_tests {
 }
 
 // ---------------- 系统信息 ----------------
+
+/// 目标交付帧率。默认 144 Hz；环境变量 DAOZAI_TARGET_HZ 可设为显示器实际刷新率
+/// （30–360），例如高刷屏设 240、普通屏设 60。动画本身用 dt 积分，帧率无关。
+fn target_hz() -> f64 {
+    let hz = std::env::var("DAOZAI_TARGET_HZ")
+        .ok()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && (30.0..=360.0).contains(v))
+        .unwrap_or(144.0);
+    hz
+}
 
 fn schedule_repaint(ctx:&egui::Context,interval:Duration){
     // egui 会预减一帧；本程序自行调度刷新，补回后才能保持实际的等待间隔。

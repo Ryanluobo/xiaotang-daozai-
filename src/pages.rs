@@ -119,8 +119,8 @@ impl App {
             let head=bx+bw*frac;
             let hot=if bar.is_pointer_button_down_on(){1.0}else if np.playing{0.62}else{0.45};
             if has && frac>0.0 {
+                // 定制版：进度条用封面主色强调色，去掉彗尾/光束特效，只留纯色进度。
                 c.fill(bx,by-th/2.0,bw*frac,th,th/2.0,self.fluid.tint_color(0.78));
-                paint::chase(c,bx,head,by,th,self.fluid.tint_color(0.30),hot);
             }
             if c.live {
                 let pos=c.pos(head,by)-self.fluid_origin;
@@ -139,7 +139,12 @@ impl App {
         }
 
         let y=118.0;
-        let ic=if has {theme::WHITE}else{Color32::from_rgb(88,88,92)};
+        // 定制版：悬浮云皮肤下播放器图标用封面主色的强调色；其他皮肤沿用白色。
+        let ic=if has {
+            if !glassy && self.effective_skin()==crate::model::Skin::Fluid {
+                self.fluid.tint_color(0.42)
+            } else {theme::WHITE}
+        }else{Color32::from_rgb(88,88,92)};
         let btn=|x:f32,w:f32,id:&str,enabled:bool,#[cfg(all(windows, feature = "sdk-material"))] role:ControlRole| {
             let response=c.hit(x-w/2.0,y-12.0,w,24.0,id);
             let (hover,pressed)=c.hover_t(&response);
@@ -290,9 +295,13 @@ impl App {
         c.seg((233.0,32.0),(233.0,98.0),1.0,Color32::from_gray(35));
         if let Some(lyrics)=&self.ly.lyrics {
             #[cfg(feature="sdk-js")]
-            let (active_ink,inactive_ink)=self.plugins.appearance_lyrics();
+            let (mut active_ink,inactive_ink)=self.plugins.appearance_lyrics();
             #[cfg(not(feature="sdk-js"))]
-            let (active_ink,inactive_ink)=(None,None);
+            let (mut active_ink,inactive_ink)=(None,None);
+            // 定制版：悬浮云皮肤下当前歌词用封面主色强调色；插件歌词配色包优先。
+            if active_ink.is_none() && self.effective_skin()==crate::model::Skin::Fluid {
+                active_ink=Some(self.fluid.tint_color(0.42));
+            }
             let current=if lyrics.synced {lyrics.index_at(self.lyric_position())}else{Some(0)};
             let target=current.unwrap_or(0);
             let id=egui::Id::new("music-lyrics-scroll");
