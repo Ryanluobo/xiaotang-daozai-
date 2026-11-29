@@ -43,17 +43,17 @@ jobs:
           Copy-Item 'LICENSE' (Join-Path $out 'LICENSE.txt') -ErrorAction SilentlyContinue
           Copy-Item 'THIRD_PARTY_NOTICES.txt' $out -ErrorAction SilentlyContinue
           Copy-Item 'assets\health-reminder.wav' (Join-Path $out 'health-reminder.wav') -ErrorAction SilentlyContinue
-          $note = @'
-岛仔定制版 · 便携版
-==========================================
-1. 双击 daozai.exe 运行，无需安装。
-2. 默认按 144Hz 交付动画帧；要匹配显示器刷新率，
-   在 Git Bash 里这样启动（示例 240Hz）：
-   DAOZAI_TARGET_HZ=240 ./daozai.exe
-3. 悬停岛体立即展开；悬浮云皮肤背景取当前歌曲封面主色且不透明。
-4. 专注计时结束时播放提示音（设置 → 专注与健康 → 专注 → 完成提示音）。
-5. 数据目录：%APPDATA%\Daozai
-'@
+          $note = @(
+            '岛仔定制版 · 便携版',
+            '==========================================',
+            '1. 双击 daozai.exe 运行，无需安装。',
+            '2. 默认按 144Hz 交付动画帧；要匹配显示器刷新率，',
+            '   在 Git Bash 里这样启动（示例 240Hz）：',
+            '   DAOZAI_TARGET_HZ=240 ./daozai.exe',
+            '3. 悬停岛体立即展开；悬浮云皮肤背景取当前歌曲封面主色且不透明。',
+            '4. 专注计时结束时播放提示音（设置 → 专注与健康 → 专注 → 完成提示音）。',
+            '5. 数据目录：%APPDATA%\Daozai'
+          )
           Set-Content -Path (Join-Path $out '使用说明.txt') -Value $note -Encoding UTF8
           Write-Host "便携目录已生成：$out"
 
