@@ -42,7 +42,8 @@ impl App {
     pub(crate) fn page_music(&mut self, c: &Card, _env: &Env, cmds: &mut Vec<Cmd>) {
         let np=self.media.clone();
         let has=!np.title.is_empty();
-        let with_lyrics=has && self.show_lyrics;
+        // 定制：浏览器网页媒体没有歌词，不占歌词区，改用大封面布局。
+        let with_lyrics=has && self.show_lyrics && np.is_music();
         let glassy=self.glassy();
         let glass_gpu=c.live && self.glass_controls_ready();
         let ctx=c.ui.ctx().clone();

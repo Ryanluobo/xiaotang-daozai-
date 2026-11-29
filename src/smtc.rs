@@ -94,6 +94,18 @@ impl NowPlaying {
     }
 
     pub fn is_music(&self)->bool {self.kind()==MediaKind::Music}
+
+    /// 定制：浏览器网页媒体（视频、网页播放器）常常只上报标题，缺少专辑与播放类型，
+    /// `kind()` 会判成 Unknown 而被音乐栏丢掉。有标题的浏览器会话仍按可显示内容处理，
+    /// 让音乐栏能显示标题、进度、播放控制与应用音量。
+    pub fn is_browser_media(&self)->bool {
+        if self.title.trim().is_empty(){return false;}
+        let source=self.source.to_lowercase();
+        ["chrome","msedge","firefox","brave","opera"].iter().any(|name|source.contains(name))
+    }
+
+    /// 音乐栏要显示这条会话：音乐，或可显示的浏览器网页媒体。
+    pub fn shows_in_music_bar(&self)->bool {self.is_music() || self.is_browser_media()}
 }
 
 type ArtworkRequest=(String,Box<dyn FnOnce()->Option<Vec<u8>>+Send>);
