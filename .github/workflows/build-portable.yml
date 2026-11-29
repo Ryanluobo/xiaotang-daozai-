@@ -28,7 +28,19 @@ jobs:
 
       - name: 校验源码（提前发现改动错误）
         shell: pwsh
-        run: cargo check --locked --bin daozai
+        run: |
+          cargo check --locked --bin daozai 2>&1 | Tee-Object -FilePath check.log
+          if ($LASTEXITCODE -ne 0) {
+            $summary = @(
+              '## 编译失败详情',
+              '',
+              '```',
+              (Get-Content check.log -Raw),
+              '```'
+            )
+            $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+            exit $LASTEXITCODE
+          }
 
       - name: 编译 release
         shell: pwsh
