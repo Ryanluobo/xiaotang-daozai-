@@ -2700,7 +2700,7 @@ impl App {
                                     }
                                 });
                                 let current=if self.settings.focus_done_sound.trim().is_empty() || self.settings.focus_done_sound.eq_ignore_ascii_case("builtin") {
-                                    crate::tr!("当前：内置音效", "Current: built-in sound")
+                                    crate::tr!("当前：内置音效", "Current: built-in sound").to_string()
                                 } else {
                                     crate::tr!("当前：{path}", "Current: {path}";path=&self.settings.focus_done_sound)
                                 };
