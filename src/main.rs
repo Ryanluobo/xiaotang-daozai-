@@ -1264,6 +1264,19 @@ impl eframe::App for Shell {
                     self.volume_quiet=PollClock::now();
                 },
                 Cmd::Copy(text)=>{ctx.copy_text(text);self.app.say(daozai::tr!("已复制", "Copied"));},
+                Cmd::PlayFocusSound(spec)=>{
+                    #[cfg(windows)] daozai::tray::play_focus_sound(&spec);
+                },
+                Cmd::ChooseFocusSound=>{
+                    #[cfg(windows)] match daozai::system::pick_files_for(daozai::tr!("选择专注完成提示音（.wav）", "Choose focus completion sound (.wav)"),false){
+                        Ok(files)=>if let Some(path)=files.into_iter().next(){
+                            self.app.settings.focus_done_sound=path.to_string_lossy().into_owned();
+                            self.app.settings.save();
+                            self.app.say(daozai::tr!("已设置专注完成提示音", "Focus completion sound updated"));
+                        },
+                        Err(e)=>self.app.say(daozai::tr!("无法选择文件：{}", "Could not select files: {}";e.code())),
+                    }
+                },
                 Cmd::Notify(title,body,sound)=>{
                     #[cfg(windows)] {
                         if sound==app::NotificationSound::Health {daozai::tray::play_health_sound();}

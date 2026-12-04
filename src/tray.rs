@@ -524,6 +524,30 @@ pub fn play_health_sound() {
     unsafe { let _ = PlaySoundW(PCWSTR(wav.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT | SND_NOSTOP); }
 }
 
+/// 专注完成提示音：`spec` 为空或 "builtin" 时用内置音效，否则读本机 .wav 文件。
+/// 放到独立线程异步播放，避免阻塞岛体 UI；失败时回退到内置音效。
+pub fn play_focus_sound(spec: &str) {
+    let fallback = include_bytes!("../assets/health-reminder.wav");
+    let bytes: Vec<u8> = if spec.trim().is_empty() || spec.eq_ignore_ascii_case("builtin") {
+        fallback.to_vec()
+    } else {
+        std::fs::read(spec).unwrap_or_else(|_| fallback.to_vec())
+    };
+    std::thread::spawn(move || {
+        use windows::core::PCWSTR;
+        use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+        // PlaySoundW 以 SND_MEMORY 异步播放时会持续读取这段内存，转 &'static 保活。
+        let sound: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+        unsafe {
+            let _ = PlaySoundW(
+                PCWSTR(sound.as_ptr().cast()),
+                None,
+                SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
+            );
+        }
+    });
+}
+
 /// 单实例：已有岛仔实例时返回 false。
 pub fn single_instance() -> bool {
     unsafe {

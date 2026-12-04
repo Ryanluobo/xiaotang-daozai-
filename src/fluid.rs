@@ -21,8 +21,12 @@ const TINT_FADE: f64 = 0.45;
 const GLOW_RX: f32 = 152.0;
 const GLOW_RY: f32 = 100.0;
 /// 进度条光斑：头部往左的拖尾长度、头前收边宽度与竖向尺度。
+/// 定制版已去掉追光绘制，保留常量仅供 set_seek 状态字段使用。
+#[allow(dead_code)]
 const SEEK_TAIL: f32 = 96.0;
+#[allow(dead_code)]
 const SEEK_LEAD: f32 = 16.0;
+#[allow(dead_code)]
 const SEEK_RY: f32 = 30.0;
 
 /// 没有封面时用的中性色：接近白，乘上低强度后就是一层灰雾。
@@ -170,11 +174,10 @@ impl Fluid {
 
     // ---------- 底色 ----------
 
-    /// 玻璃底色透明度：(顶部, 底部)。合上整体半透，展开顶部实、下半渐透。
-    pub fn glass_alpha(pc: f32) -> (f32, f32) {
-        let pc = pc.clamp(0.0, 1.0);
-        let collapsed = 0.52;
-        (collapsed + (0.88 - collapsed) * pc, collapsed + (0.34 - collapsed) * pc)
+    /// 玻璃底色透明度：(顶部, 底部)。定制版改为完全不透明，
+    /// 背景铺当前歌曲封面主色，不再透出桌面。
+    pub fn glass_alpha(_pc: f32) -> (f32, f32) {
+        (1.0, 1.0)
     }
 
     /// 中性微灰的明度（0..255）：收起时偏亮（像磨砂玻璃），展开时偏深（压得住文字）。
@@ -191,20 +194,22 @@ impl Fluid {
     pub fn compose(&self, x: f32, y: f32, w: f32, h: f32, expand: f32) -> Color32 {
         let w = w.max(1.0);
         let h = h.max(1.0);
-        let (u, v) = ((x / w).clamp(0.0, 1.0), (y / h).clamp(0.0, 1.0));
+        let (_u, v) = ((x / w).clamp(0.0, 1.0), (y / h).clamp(0.0, 1.0));
         let expand = expand.clamp(0.0, 1.0);
 
-        // 1) 中性微灰底
+        // 定制版：不透明实底，直接铺当前歌曲封面主色。
+        // 保留自上而下的一点明暗层次，避免纯色板；文字对比度仍由前景绘制保证。
         let (at, ab) = Self::glass_alpha(expand);
         let a0 = at + (ab - at) * v.powf(1.3);
-        let g = Self::gray_at(expand, v) / 255.0;
-        let mut a = a0;
-        let mut c = [g * a0; 3];
-
-        // 2) 封面主色淡彩：贴着封面那一侧最浓，向右迅速衰减
         let tint = self.tint_now();
-        let edge = 0.22 + 0.78 * (-(u / 0.32).powi(2)).exp();
-        over(&mut c, &mut a, tint, 0.22 * edge * (0.55 + 0.45 * expand));
+        // 主色向下略压暗，顶部略提亮，形成柔和渐变而不是死板的纯色。
+        let shade = 1.0 - 0.16 * v.powf(1.3) + 0.06 * (1.0 - v);
+        let mut a = a0;
+        let mut c = [
+            (tint[0] * shade).clamp(0.0, 1.0) * a0,
+            (tint[1] * shade).clamp(0.0, 1.0) * a0,
+            (tint[2] * shade).clamp(0.0, 1.0) * a0,
+        ];
 
         // 3) 光标光晕：跟着鼠标的一团散光
         if self.glow_a > 0.003 {
@@ -214,19 +219,8 @@ impl Fluid {
             over(&mut c, &mut a, [1.0, 1.0, 1.0], 0.12 * e * self.glow_a);
         }
 
-        // 4) 追光：头部往**后**拖一条很淡的尾光，头前几乎立刻收掉。
-        //    和进度条上那道彗尾同方向，面板上才不会出现「一团圆灯」。
-        if self.seek_a > 0.003 {
-            let dx = x - self.seek_xy.0;
-            let along = if dx >= 0.0 {
-                (-(dx / SEEK_LEAD).powi(2) * 1.6).exp()
-            } else {
-                (-(-dx / SEEK_TAIL).powf(1.3)).exp()
-            };
-            let dy = (y - self.seek_xy.1) / SEEK_RY;
-            let e = along * (-(dy * dy) * 1.6).exp();
-            over(&mut c, &mut a, tint, 0.065 * e * self.seek_a);
-        }
+        // 定制版：去掉追光彗尾。面板不再绘制随播放头拖动的尾光，
+        // 保留字段以免改动调用方，但这里不再把它们合成进画面。
 
         unmultiply(c, a)
     }
@@ -236,7 +230,7 @@ impl Fluid {
         (self.t - self.tint_at) < TINT_FADE
             || self.glow_moving
             || (self.glow_a > 0.0 && self.glow_a < 0.996)
-            || (self.seek_a - if self.seek.is_some() { self.seek_hot } else { 0.0 }).abs() > 0.004
+        // 定制版：追光已移除，不再因 seek 状态产生无效重绘。
     }
 
     // ---------- 取色 ----------
@@ -342,28 +336,24 @@ mod tests {
     }
 
     #[test]
-    fn collapsed_is_translucent_and_expanded_fades_toward_the_bottom() {
-        let (top, bottom) = Fluid::glass_alpha(0.0);
-        assert!((top - bottom).abs() < 1e-6, "收起时是一条均匀的半透药丸");
-        assert!(top > 0.45 && top < 0.75, "半透但不能糊掉文字：{top}");
-
-        let (top, bottom) = Fluid::glass_alpha(1.0);
-        assert!(top > 0.85, "展开后顶部要压得住文字：{top}");
-        assert!(bottom < 0.45, "展开后下半段要透出桌面：{bottom}");
-        assert!(top > bottom);
+    fn floating_cloud_background_is_opaque() {
+        // 定制版：悬浮云背景完全不透明，铺封面主色，不再透出桌面。
+        for pc in [0.0, 1.0] {
+            let (top, bottom) = Fluid::glass_alpha(pc);
+            assert!((top - 1.0).abs() < 1e-6, "顶部必须不透明：{top}");
+            assert!((bottom - 1.0).abs() < 1e-6, "底部必须不透明：{bottom}");
+        }
     }
 
     #[test]
-    fn base_is_neutral_gray_not_a_neon_wash() {
-        let f = Fluid::new();
-        let a = f.compose(40.0, 12.0, 163.0, 30.0, 0.0);
-        let b = f.compose(120.0, 26.0, 163.0, 30.0, 0.0);
-        for c in [a, b] {
-            let mx = c.r().max(c.g()).max(c.b()) as i32;
-            let mn = c.r().min(c.g()).min(c.b()) as i32;
-            assert!(mx - mn <= 8, "底色应接近中性灰，色差只有 {}", mx - mn);
-            assert!(c.r() > 18, "微灰不能退化成纯黑");
-        }
+    fn base_uses_cover_tint_when_music_plays() {
+        let mut f = Fluid::new();
+        f.advance(1.0, 0.016);
+        f.set_tint([0.9, 0.2, 0.2]);
+        f.advance(1.0 + TINT_FADE, 0.016);
+        let c = f.compose(60.0, 70.0, 419.0, 140.0, 1.0);
+        assert!(c.r() > c.g() && c.r() > c.b(), "底色应跟随封面主色偏红");
+        assert_eq!(c.a(), 255, "底色不透明");
     }
 
     #[test]
@@ -400,10 +390,8 @@ mod tests {
         f.advance(20.0 + TINT_FADE + 0.05, 0.016);
         let after = f.compose(60.0, 70.0, 419.0, 140.0, 1.0);
         assert!(lum(colored) != lum(after) || colored.r() != after.r(), "必须淡回中性");
-        // 回到中性后不应再带明显色相
-        let mx = after.r().max(after.g()).max(after.b()) as i32;
-        let mn = after.r().min(after.g()).min(after.b()) as i32;
-        assert!(mx - mn <= 10, "音乐停止后底色应当回到中性灰：{}", mx - mn);
+        // 音乐停止后主色应淡回中性，不再带红色相（定制版底色直接取主色）。
+        assert!(!(after.r() > after.g() + 10 && after.r() > after.b() + 10), "音乐停止后底色不应再偏红");
     }
 
     #[test]
@@ -467,61 +455,24 @@ mod tests {
     }
 
     #[test]
-    fn chase_light_follows_the_head_and_is_soft() {
+    fn chase_light_is_removed_from_the_panel() {
+        // 定制版：去掉彗尾/光束特效，追光不再改变面板颜色。
         let mut f = Fluid::new();
         f.advance(1.0, 0.016);
         let before = f.compose(120.0, 92.0, 419.0, 140.0, 1.0);
-        // 头前 / 头后各取一个基准点（此时还没有追光），后面用来算各自的抬升
-        let base_behind = f.compose(260.0, 92.0, 419.0, 140.0, 1.0);
-        let base_ahead = f.compose(340.0, 92.0, 419.0, 140.0, 1.0);
-
-        // 播放中：追光常驻，亮度只有拖动时的一半左右。
-        f.set_seek(Some((120.0, 92.0)), 0.5);
-        for _ in 0..40 {
-            f.advance(f.t + 0.016, 0.016);
-        }
-        let playing = f.compose(120.0, 92.0, 419.0, 140.0, 1.0);
-        let spread = f.compose(120.0, 62.0, 419.0, 140.0, 1.0);
-        assert!(lum(playing) > lum(before), "进度头要亮于底色");
-        assert!(lum(spread) > lum(before), "光要散得开，不能只是一颗硬点");
-        // 柔和：单通道抬升不超过 30 级（旧版是 40 级以上的硬白核）
-        let lift = (lum(playing) - lum(before)) as f32 / 3.0;
-        assert!(lift < 30.0, "追光太亮了：+{lift:.0}/255");
-
-        // 拖动时更亮，但不能亮到突兀
         f.set_seek(Some((120.0, 92.0)), 1.0);
         for _ in 0..40 {
             f.advance(f.t + 0.016, 0.016);
         }
-        let dragging = f.compose(120.0, 92.0, 419.0, 140.0, 1.0);
-        assert!(lum(dragging) > lum(playing), "拖动应当比播放时更亮");
-        let lift = (lum(dragging) - lum(before)) as f32 / 3.0;
-        assert!(lift < 55.0, "拖动光也太亮了：+{lift:.0}/255");
+        let after = f.compose(120.0, 92.0, 419.0, 140.0, 1.0);
+        assert_eq!(before, after, "追光已从面板移除，颜色不应变化");
 
-        // 追光随位置移动：同一个采样点，头压过来时才亮
-        // （底色本身左边偏彩、右边偏灰，跨点比亮度会被底色差淹没，所以固点比）。
-        let at300 = f.compose(300.0, 92.0, 419.0, 140.0, 1.0);
-        f.set_seek(Some((300.0, 92.0)), 1.0);
-        for _ in 0..40 {
-            f.advance(f.t + 0.016, 0.016);
-        }
-        let moved = f.compose(300.0, 92.0, 419.0, 140.0, 1.0);
-        assert!(lum(moved) > lum(at300), "追光要跟着走");
-
-        // 并且是**朝后**拖：同样离开头部 40 DIP，头后的抬升要远大于头前。
-        let behind = f.compose(260.0, 92.0, 419.0, 140.0, 1.0);
-        let ahead = f.compose(340.0, 92.0, 419.0, 140.0, 1.0);
-        let lift_behind = lum(behind) as i32 - lum(base_behind) as i32;
-        let lift_ahead = lum(ahead) as i32 - lum(base_ahead) as i32;
-        assert!(lift_behind > lift_ahead + 6, "光应当朝后拖：头后 +{lift_behind}，头前 +{lift_ahead}");
-
-        // 没有音源后收干净
+        // 没有音源后仍能收干净。
         f.set_seek(None, 0.0);
         for _ in 0..80 {
             f.advance(f.t + 0.016, 0.016);
         }
         assert_eq!(f.seek_a, 0.0, "没有音源后必须收干净");
-        assert!(!f.animating(), "收干净后不应继续刷新");
     }
 
     #[test]

@@ -2815,6 +2815,24 @@ impl App {
                                 ui.separator();
                                 setting_number(ui,crate::tr!("休息", "Break"),&mut self.settings.rest_minutes,1,60,crate::tr!(" 分钟", " min"),1.0);
                                 settings_hint(ui,crate::tr!("调整后从下一阶段开始生效。", "Changes apply to the next phase."));
+                                ui.separator();
+                                settings_label(ui,crate::tr!("完成提示音", "Completion Sound"));
+                                ui.horizontal(|ui|{
+                                    let builtin=self.settings.focus_done_sound.trim().is_empty() || self.settings.focus_done_sound.eq_ignore_ascii_case("builtin");
+                                    if ui.selectable_label(builtin,crate::tr!("内置音效", "Built-in")).clicked(){
+                                        self.settings.focus_done_sound="builtin".into();
+                                    }
+                                    if ui.button(crate::tr!("选择本机 .wav…", "Choose .wav…")).clicked(){
+                                        self.pending.push(Cmd::ChooseFocusSound);
+                                    }
+                                });
+                                let current=if self.settings.focus_done_sound.trim().is_empty() || self.settings.focus_done_sound.eq_ignore_ascii_case("builtin") {
+                                    crate::tr!("当前：内置音效", "Current: built-in sound").to_string()
+                                } else {
+                                    crate::tr!("当前：{path}", "Current: {path}";path=&self.settings.focus_done_sound)
+                                };
+                                settings_hint(ui,&current);
+                                settings_hint(ui,crate::tr!("专注计时结束时会播放该音效；本机文件需为 .wav 格式。", "Played when a focus session ends; local files must be .wav."));
                             });
                         });
                         ui.add_space(12.0);

@@ -96,9 +96,9 @@ pub(crate) const PAGE_SHORTCUT_KEYS: [&str; PAGE_NAMES.len()] = [
 pub(crate) const PAGE_SETTINGS_TABS: [usize; 11] = [1,2,3,5,4,7,11,8,12,15,crate::extras::SETTINGS_TAB_WIRELESS];
 
 // ---------- 动效参数 ----------
-/// 悬停意图缓冲：光标停留这么久才真正展开（期间药丸轻微胀大作为反馈），防误触。
-const HOVER_INTENT: f64 = 0.20;
-const MINIMAL_HOVER_INTENT: f64 = 0.40;
+/// 悬停意图缓冲：定制版改为 0，光标一碰到岛体就立即展开，没有等待。
+const HOVER_INTENT: f64 = 0.0;
+const MINIMAL_HOVER_INTENT: f64 = 0.0;
 /// 移开后等待多久开始收起；这段时间内回来不会收。
 const LEAVE_DELAY: f64 = 0.12;
 const PAGE_EDGE_OVERLAP: f32 = 8.0;
@@ -234,6 +234,10 @@ pub enum Cmd {
     Reveal(PathBuf),
     Copy(String),
     Notify(String, String, NotificationSound),
+    /// 专注计时结束时播放用户选择的完成提示音（内置或本机 .wav）。
+    PlayFocusSound(String),
+    /// 打开本机 .wav 选择框，作为专注完成提示音。
+    ChooseFocusSound,
     RequestNotifications,
     RequestQqNotifications,
     DisconnectNotifications,
@@ -4833,6 +4837,8 @@ impl App {
         if self.pomo.running {
             self.pomo.remaining -= elapsed;
             if self.pomo.remaining <= 0.0 {
+                // 定制版：区分专注结束与休息结束，只有专注结束才播放完成提示音。
+                let focus_just_finished = self.pomo.phase == Phase::Focus;
                 let next = match self.pomo.phase {
                     Phase::Focus => {
                         #[cfg(feature="sdk-js")]
@@ -4845,6 +4851,9 @@ impl App {
                 self.pomo.phase = next;
                 self.pomo.reset_remaining(self.phase_secs(next));
                 self.pomo.running = false;
+                if focus_just_finished {
+                    self.pending.push(Cmd::PlayFocusSound(self.settings.focus_done_sound.clone()));
+                }
                 let reminder = match next {
                     Phase::Focus => crate::tr!("该专注时间了", "Time to focus"),
                     Phase::Rest => crate::tr!("该休息了", "Time for a break"),
@@ -4965,7 +4974,8 @@ impl App {
     /// 媒体进度在两次 SMTC 刷新之间按时间外推，进度条才会连续走动。
     fn update_media(&mut self, env: &Env, ctx: &egui::Context) {
         let m = &env.media;
-        if !self.module_on(MUSIC_PAGE) || !m.is_music() {
+        // 定制：浏览器网页媒体（B 站 / YouTube 等）也进音乐栏，不再只认音乐会话。
+        if !self.module_on(MUSIC_PAGE) || !m.shows_in_music_bar() {
             self.music_seek_ui=None;
             self.music_restart_at=None;
             self.music_volume_ui=None;
