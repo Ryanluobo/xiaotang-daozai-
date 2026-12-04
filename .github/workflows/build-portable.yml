@@ -7,7 +7,8 @@ name: 编译便携定制版
 on:
   workflow_dispatch:
   push:
-    branches: [main, animation-remake, upgrade-0.6.74]
+    # upgrade-* 通配：以后升级只要新建 upgrade-0.6.75 这类分支，不用再改本文件。
+    branches: [main, animation-remake, 'upgrade-*']
 
 permissions:
   contents: read
